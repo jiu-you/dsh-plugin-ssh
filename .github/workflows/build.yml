@@ -1,18 +1,44 @@
 name: Build DSH plugin
 on:
   workflow_dispatch:
+    inputs:
+      pack:
+        description: Build and verify the installable tarball (no release)
+        type: boolean
+        default: false
   pull_request:
   push:
+    branches: [main]
     tags: ['v*']
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  core-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.23.0'
+      - run: node --test core.test.mjs
+
+  build:
+    # The draft is testable without a manifest; packaging is a release gate.
+    if: github.ref_type == 'tag' || inputs.pack == true
+    needs: core-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check release prerequisites
+        run: |
+          for file in package.json package-lock.json; do
+            if [ ! -f "$file" ]; then
+              printf '::error::Missing %s; this commit is not an installable DSH plugin.\n' "$file"
+              exit 1
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: '24.23.0'
