@@ -1,0 +1,78 @@
+name: Build DSH plugin
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.23.0'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Pack and verify the installable plugin
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          npm pack --ignore-scripts --json --pack-destination release > "$RUNNER_TEMP/dsh-pack.json"
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const [archive] = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/dsh-pack.json`, 'utf8'));
+          const files = new Set(archive.files.map(f => f.path));
+          assert.equal(pkg.name, 'dsh-plugin-jiu-ssh');
+          assert.ok(pkg.engines?.dsh, 'Declare the supported DSH range');
+          assert.equal(pkg.dsh?.client?.platform, 'web');
+          assert.ok(files.has('package.json'));
+          function verify(value, field) {
+            if (typeof value === 'string') {
+              assert.ok(value.startsWith('./') && files.has(value.slice(2)), `Missing packed file: ${field}: ${value}`);
+              return;
+            }
+            assert.ok(value && typeof value === 'object', `Missing ${field}`);
+            for (const path of Object.values(value)) verify(path, field);
+          }
+          verify(pkg.dsh?.bundle?.patch, 'dsh.bundle.patch');
+          verify(pkg.exports?.['.'], 'host entry');
+          verify(pkg.exports?.['./client'], 'web client entry');
+          if (process.env.GITHUB_REF_TYPE === 'tag') assert.equal(process.env.GITHUB_REF_NAME, `v${pkg.version}`);
+          JS
+          (cd release && sha256sum *.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsh-plugin-jiu-ssh
+          path: release/
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dsh-plugin-jiu-ssh
+          path: release
+      - name: Publish versioned Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" release/*.tgz release/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
