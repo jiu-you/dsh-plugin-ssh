@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24.23.0'
-      - run: node --test core.test.mjs
+      - run: node --test core.test.mjs ssh-transport.test.mjs
 
   build:
     # The draft is testable without a manifest; packaging is a release gate.
