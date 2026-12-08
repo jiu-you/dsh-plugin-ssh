@@ -1,0 +1,13 @@
+{
+  "name": "dsh-plugin-jiu-ssh",
+  "version": "0.1.0",
+  "description": "Read-only SSH server access with a credential broker for DeepSeek Harness Web",
+  "type": "module",
+  "engines": { "node": ">=24.9.0", "dsh": "0.2.2-rc.5" },
+  "repository": "git+https://github.com/jiu-you/dsh-plugin-ssh.git",
+  "exports": { ".": "./host.mjs", "./client": "./client.js", "./package.json": "./package.json" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-settings", "@deepseek-ai/dsh-client-ui-slots"] } },
+  "files": ["broker.mjs", "core.mjs", "ssh-transport.mjs", "host.mjs", "client.js", "cordis.patch.yml"],
+  "scripts": { "test": "node --test *.test.mjs", "build": "node --check broker.mjs && node --check host.mjs && node --check client.js" },
+  "dependencies": { "ssh2": "1.17.0" }
+}

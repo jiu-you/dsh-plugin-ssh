@@ -1,0 +1,3 @@
+- insert:
+    - id: jiu-ssh
+      name: dsh-plugin-jiu-ssh
